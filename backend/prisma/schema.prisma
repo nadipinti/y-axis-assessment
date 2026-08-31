@@ -1,0 +1,100 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+
+enum Role { ADMIN MANAGER EXECUTIVE }
+enum ApplicationStatus { NEW WAITING_FOR_INFORMATION IN_PROGRESS UNDER_REVIEW COMPLETED }
+enum Priority { LOW MEDIUM HIGH }
+enum WorkStatus { TODO IN_PROGRESS COMPLETED }
+enum SyncStatus { NOT_REQUIRED PENDING SYNCED FAILED }
+
+enum ActivityType { APPLICATION_CREATED APPLICATION_ASSIGNED APPLICATION_REASSIGNED STATUS_CHANGED WORK_ITEM_CREATED WORK_ITEM_COMPLETED }
+
+model User {
+  id String @id @default(uuid())
+  name String
+  email String @unique
+  passwordHash String
+  role Role
+  teamId String?
+  team Team? @relation(fields: [teamId], references: [id])
+  assignedApplications Application[] @relation("AssignedUser")
+  assignedWorkItems WorkItem[]
+  activities Activity[]
+  createdAt DateTime @default(now())
+}
+model Team {
+  id String @id @default(uuid())
+  name String @unique
+  users User[]
+  applications Application[]
+}
+model Customer {
+  id String @id @default(uuid())
+  firstName String
+  lastName String
+  email String @unique
+  phone String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  applications Application[]
+}
+model Application {
+  id String @id @default(uuid())
+  reference String @unique
+  subject String
+  status ApplicationStatus @default(NEW)
+  priority Priority @default(MEDIUM)
+  customerId String
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  assignedUserId String?
+  assignedUser User? @relation("AssignedUser", fields: [assignedUserId], references: [id])
+  teamId String?
+  team Team? @relation(fields: [teamId], references: [id])
+  version Int @default(1)
+  syncStatus SyncStatus @default(NOT_REQUIRED)
+  syncAttempts Int @default(0)
+  lastSyncError String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workItems WorkItem[]
+  activities Activity[]
+  syncEvents SyncEvent[]
+  @@index([status])
+  @@index([assignedUserId])
+  @@index([customerId])
+}
+model WorkItem {
+  id String @id @default(uuid())
+  title String
+  description String?
+  status WorkStatus @default(TODO)
+  applicationId String
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  assignedUserId String?
+  assignedUser User? @relation(fields: [assignedUserId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  completedAt DateTime?
+}
+model Activity {
+  id String @id @default(uuid())
+  type ActivityType
+  message String
+  applicationId String
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  performedById String
+  performedBy User @relation(fields: [performedById], references: [id])
+  createdAt DateTime @default(now())
+  @@index([applicationId, createdAt])
+}
+model SyncEvent {
+  id String @id @default(uuid())
+  idempotencyKey String @unique
+  applicationId String
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status SyncStatus
+  attempts Int @default(0)
+  error String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
